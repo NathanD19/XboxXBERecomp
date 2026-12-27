@@ -327,6 +327,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     app::GameFiles game;
     if (!app::FindGame(game)) return 1;
     if (!capture.empty()) return MixDropped(capture, game);
+    if (app::kGame.program) app::kGame.program(game.xbe);
     if (!app::PrepareGameCode(game)) return 1;
 
     bool splash = app::OpenSplash(), handover = app::StartHandover();
