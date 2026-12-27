@@ -272,6 +272,11 @@ const fs::path* Overlay(const std::vector<std::string>& parts) {
     return it == g_overlay.end() ? nullptr : &it->second;
 }
 
+bool HasOverlays() {
+    std::lock_guard<std::mutex> lock(g_links_lock);
+    return !g_overlay.empty();
+}
+
 // the path with the folder of the root handle in front of it, if it was given one
 std::string FullName(const std::string& xbox_path, uint32_t root_handle) {
     if (root_handle)
@@ -378,9 +383,16 @@ KERNEL_EXPORT(190, NtCreateFile, 9) {
     std::string name = ObjectName(attrs, &root);
     Target t = Resolve(name, root);
     if (t.disc) return OpenOnDisc(t.entry, FullName(name, root), handle_out, iosb, disposition, options);
-    if (t.overlay && disposition != 1 && disposition != 3) {  // read only, as the disc
-        IoStatus(iosb, kAccessDenied, 0);
-        return kAccessDenied;
+    std::error_code ec;
+    if (t.overlay) {  // a file, and read only as the disc: not created, replaced or opened as a folder
+        uint32_t status = disposition != 1 && disposition != 3 ? kAccessDenied
+                          : !fs::is_regular_file(t.host, ec)   ? kObjectNameNotFound
+                          : options & 1                        ? kNotADirectory
+                                                               : kSuccess;
+        if (status != kSuccess) {
+            IoStatus(iosb, status, 0);
+            return status;
+        }
     }
     const std::string& host = t.host;
     if (host.empty()) {
@@ -389,7 +401,6 @@ KERNEL_EXPORT(190, NtCreateFile, 9) {
         IoStatus(iosb, status, 0);
         return status;
     }
-    std::error_code ec;
     bool exists = fs::exists(host, ec);
     bool is_dir = exists && fs::is_directory(host, ec);
     bool want_dir = options & 1;
@@ -500,6 +511,10 @@ KERNEL_EXPORT(202, NtOpenFile, 6) {
         IoStatus(iosb, kObjectNameNotFound, 5);
         return host.empty() ? Unmapped(name) : kObjectNameNotFound;
     }
+    if (t.overlay && (options & 1)) {
+        IoStatus(iosb, kNotADirectory, 0);
+        return kNotADirectory;
+    }
     auto f = std::make_shared<File>();
     f->host = host;
     f->xbox = FullName(name, root);
@@ -510,7 +525,6 @@ KERNEL_EXPORT(202, NtOpenFile, 6) {
         f->fp = t.overlay ? std::fopen(host.c_str(), "rb") : OpenExisting(host);
         if (!f->fp) return kAccessDenied;
     }
-    (void)options;
     W32(handle_out, NewHandle(f));
     IoStatus(iosb, kSuccess, 1);
     LOG_FIRST(400, "open %s%s", name.c_str(), f->dir ? " (folder)" : "");
@@ -739,7 +753,8 @@ KERNEL_EXPORT(207, NtQueryDirectoryFile, 10) {
     if (len < need) return kBufferTooSmall;
     std::memset(HostPtr(out), 0, need);
     // times, sizes and attributes sit at the same place
-    Target own = Resolve(f->xbox + "\\" + fname, 0);
+    Target own;
+    if (HasOverlays()) own = Resolve(f->xbox + "\\" + fname, 0);
     if (own.overlay) FillNetworkInfo(out + 8, own.host);
     else if (f->entry) FillNetworkInfo(out + 8, *f->disc_entries[i]);
     else FillNetworkInfo(out + 8, f->entries[i].path());
