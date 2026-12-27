@@ -47,7 +47,8 @@ void Dump(uint64_t key, const TextureDesc& d, const uint8_t* guest, const uint32
 // None: replacement off, no pack image for key, or its file did not load
 Lookup Take(uint64_t key, Image& out);
 
-// a folder of the title's own images, drawn where neither the player's pack nor the AI pack has one; before the game starts
+// a folder of the title's own images, drawn where neither the player's pack nor the AI pack has one. They count as a texture
+// pack: with custom_textures and ai_textures both off none is drawn. Before the game starts
 void AddFolder(const std::filesystem::path& dir);
 
 // For tools that make packs outside the game (an AI pack from the disc's own textures), on a thread with COM up:
