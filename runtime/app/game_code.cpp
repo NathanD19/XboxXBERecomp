@@ -212,6 +212,9 @@ bool ReadXbe(const GameFiles& game, const char* name, std::vector<uint8_t>& out)
 std::vector<Target> StaleTargets(const GameFiles& game, std::vector<Image>& images) {
     std::vector<Target> stale;
     for (Image& image : images) {
+        // GameInfo::program may have changed this executable's xbe. What it makes of the others is only known when they run,
+        // and they are built then
+        if (kGame.program && image.xbe != IMAGE_XBE) continue;
         Target target{&image};
         if (!ReadXbe(game, image.xbe.c_str(), target.xbe)) {
             LOGR("Game code: no %s in the game files, %ls is not built", image.xbe.c_str(), image.exe.c_str());
