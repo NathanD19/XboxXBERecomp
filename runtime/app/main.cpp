@@ -315,7 +315,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     // a setup step the game runs without a window (RecompLauncher's --prepare, a game's own tool flags) may run
     // beside the game: its own log, so it neither rotates nor truncates the game's
     const wchar_t* cmd = GetCommandLineW();
-    if (std::wcsstr(cmd, L"--prepare") || std::wcsstr(cmd, L"--ai-movies") || std::wcsstr(cmd, L"--ai-textures"))
+    if (std::wcsstr(cmd, L"--prepare") || std::wcsstr(cmd, L"--ai-movies") || std::wcsstr(cmd, L"--ai-textures") ||
+        std::wcsstr(cmd, L"--import-dlc"))
         log += "-setup";
     std::filesystem::path capture = DroppedCapture();
     logx::Init((app::ExeDir() / "logs").string(), log, relaunched || !capture.empty());
